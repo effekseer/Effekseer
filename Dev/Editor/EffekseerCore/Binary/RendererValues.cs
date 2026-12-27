@@ -411,7 +411,8 @@ namespace Effekseer.Binary
 					if (param.Model.RelativePath != string.Empty)
 					{
 						var relativePath = Utils.GetModelPath(param.Model);
-						data.Add(model_and_index[relativePath].GetBytes());
+						// A hidden node is still exported when a child inherits its color, but its model is not
+						data.Add((model_and_index.TryGetValue(relativePath, out var ind) ? ind : -1).GetBytes());
 					}
 					else
 					{
@@ -422,8 +423,7 @@ namespace Effekseer.Binary
 				{
 					if (value.Model.Reference.Value != null)
 					{
-						var ind = pmodel_and_index[value.Model.Reference.Value];
-						data.Add(ind.GetBytes());
+						data.Add((pmodel_and_index.TryGetValue(value.Model.Reference.Value, out var ind) ? ind : -1).GetBytes());
 					}
 					else
 					{

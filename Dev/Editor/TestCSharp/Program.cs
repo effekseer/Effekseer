@@ -23,6 +23,8 @@ namespace TestCSharp
 			script.Test();
 
 			ChunkTest.Test();
+
+			ExporterTest.Test();
 		}
 	}
 
