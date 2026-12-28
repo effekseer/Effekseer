@@ -11,6 +11,9 @@ namespace Effekseer
 
 struct Matrix43;
 
+// SRT/Rotation fallback for matrices with zero-length basis rows: rows[i] in, scale and orthonormal rows out.
+void GetSRTZeroAxisFallback(const float rows[3][3], float s[3], float r[3][3]);
+
 namespace SIMD
 {
 

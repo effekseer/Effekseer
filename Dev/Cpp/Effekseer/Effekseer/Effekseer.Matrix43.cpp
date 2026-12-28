@@ -3,6 +3,7 @@
 #include "Effekseer.Math.h"
 #include "Effekseer.Matrix44.h"
 #include "Effekseer.Vector3D.h"
+#include "SIMD/Mat43f.h"
 #include <cmath>
 #include <limits>
 
@@ -247,6 +248,37 @@ void Matrix43::Translation(float x, float y, float z)
 	Value[3][2] = z;
 }
 
+static void Matrix43GetSRTZeroAxis(const Matrix43& mat, Vector3D& s, Matrix43& r)
+{
+	float rows[3][3];
+	for (int m = 0; m < 3; m++)
+	{
+		for (int n = 0; n < 3; n++)
+		{
+			rows[m][n] = mat.Value[m][n];
+		}
+	}
+
+	float sr[3];
+	float rr[3][3];
+	GetSRTZeroAxisFallback(rows, sr, rr);
+
+	s.X = sr[0];
+	s.Y = sr[1];
+	s.Z = sr[2];
+
+	for (int m = 0; m < 3; m++)
+	{
+		for (int n = 0; n < 3; n++)
+		{
+			r.Value[m][n] = rr[m][n];
+		}
+	}
+	r.Value[3][0] = 0.0f;
+	r.Value[3][1] = 0.0f;
+	r.Value[3][2] = 0.0f;
+}
+
 void Matrix43::GetSRT(Vector3D& s, Matrix43& r, Vector3D& t) const
 {
 #if defined(EFK_SSE2)
@@ -266,6 +298,11 @@ void Matrix43::GetSRT(Vector3D& s, Matrix43& r, Vector3D& t) const
 	s1 = _mm_mul_ps(s1, s1);
 	s2 = _mm_mul_ps(s2, s2);
 	__m128 vscq = _mm_add_ps(_mm_add_ps(s0, s1), s2);
+	if ((_mm_movemask_ps(_mm_cmpeq_ps(vscq, _mm_setzero_ps())) & 0x7) != 0)
+	{
+		Matrix43GetSRTZeroAxis(*this, s, r);
+		return;
+	}
 	__m128 vsc = _mm_sqrt_ps(vscq);
 	__m128 vscr = _mm_div_ps(vsc, vscq);
 	alignas(16) float sc[4];
@@ -291,6 +328,13 @@ void Matrix43::GetSRT(Vector3D& s, Matrix43& r, Vector3D& t) const
 	float32x4_t vscq = vmulq_f32(m.val[0], m.val[0]);
 	vscq = vmlaq_f32(vscq, m.val[1], m.val[1]);
 	vscq = vmlaq_f32(vscq, m.val[2], m.val[2]);
+	float vscqCheck[4];
+	vst1q_f32(vscqCheck, vscq);
+	if (vscqCheck[0] == 0.0f || vscqCheck[1] == 0.0f || vscqCheck[2] == 0.0f)
+	{
+		Matrix43GetSRTZeroAxis(*this, s, r);
+		return;
+	}
 	float32x4_t scr_rep = vrsqrteq_f32(vscq);
 	float32x4_t scr_v = vmulq_f32(vrsqrtsq_f32(vmulq_f32(vscq, scr_rep), scr_rep), scr_rep);
 	float32x4_t sc_v = vmulq_f32(scr_v, vscq);
@@ -322,6 +366,12 @@ void Matrix43::GetSRT(Vector3D& s, Matrix43& r, Vector3D& t) const
 	s.X = sc[0];
 	s.Y = sc[1];
 	s.Z = sc[2];
+
+	if (sc[0] == 0.0f || sc[1] == 0.0f || sc[2] == 0.0f)
+	{
+		Matrix43GetSRTZeroAxis(*this, s, r);
+		return;
+	}
 
 	for (int m = 0; m < 3; m++)
 	{
@@ -428,6 +478,12 @@ void Matrix43::GetRotation(Matrix43& r) const
 	s1 = _mm_mul_ps(s1, s1);
 	s2 = _mm_mul_ps(s2, s2);
 	__m128 vscq = _mm_add_ps(_mm_add_ps(s0, s1), s2);
+	if ((_mm_movemask_ps(_mm_cmpeq_ps(vscq, _mm_setzero_ps())) & 0x7) != 0)
+	{
+		Vector3D sUnused;
+		Matrix43GetSRTZeroAxis(*this, sUnused, r);
+		return;
+	}
 	__m128 vsc = _mm_sqrt_ps(vscq);
 	__m128 vscr = _mm_div_ps(vsc, vscq);
 	v0 = _mm_mul_ps(v0, _mm_shuffle_ps(vscr, vscr, _MM_SHUFFLE(0, 0, 0, 0)));
@@ -444,6 +500,14 @@ void Matrix43::GetRotation(Matrix43& r) const
 	float32x4_t vscq = vmulq_f32(m.val[0], m.val[0]);
 	vscq = vmlaq_f32(vscq, m.val[1], m.val[1]);
 	vscq = vmlaq_f32(vscq, m.val[2], m.val[2]);
+	float vscqCheck[4];
+	vst1q_f32(vscqCheck, vscq);
+	if (vscqCheck[0] == 0.0f || vscqCheck[1] == 0.0f || vscqCheck[2] == 0.0f)
+	{
+		Vector3D sUnused;
+		Matrix43GetSRTZeroAxis(*this, sUnused, r);
+		return;
+	}
 	float32x4_t scr_rep = vrsqrteq_f32(vscq);
 	float32x4_t scr_v = vmulq_f32(vrsqrtsq_f32(vmulq_f32(vscq, scr_rep), scr_rep), scr_rep);
 	float32x4_t v0 = vld1q_f32(&Value[0][0]);
@@ -460,6 +524,13 @@ void Matrix43::GetRotation(Matrix43& r) const
 	for (int m = 0; m < 3; m++)
 	{
 		sc[m] = std::sqrt(Value[m][0] * Value[m][0] + Value[m][1] * Value[m][1] + Value[m][2] * Value[m][2]);
+	}
+
+	if (sc[0] == 0.0f || sc[1] == 0.0f || sc[2] == 0.0f)
+	{
+		Vector3D sUnused;
+		Matrix43GetSRTZeroAxis(*this, sUnused, r);
+		return;
 	}
 
 	for (int m = 0; m < 3; m++)

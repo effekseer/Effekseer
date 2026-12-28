@@ -60,6 +60,22 @@ Mat44f Mat44f::GetRotation() const
 	Float4 y2 = Y * Y;
 	Float4 z2 = Z * Z;
 	Float4 s2 = x2 + y2 + z2;
+
+	if ((Float4::MoveMask(Float4::Equal(s2, Float4::SetZero())) & 0x7) != 0)
+	{
+		const float rows[3][3] = {{X.GetX(), Y.GetX(), Z.GetX()}, {X.GetY(), Y.GetY(), Z.GetY()}, {X.GetZ(), Y.GetZ(), Z.GetZ()}};
+		float ss[3];
+		float rr[3][3];
+		GetSRTZeroAxisFallback(rows, ss, rr);
+
+		Mat44f ret;
+		ret.X = {rr[0][0], rr[1][0], rr[2][0], 0.0f};
+		ret.Y = {rr[0][1], rr[1][1], rr[2][1], 0.0f};
+		ret.Z = {rr[0][2], rr[1][2], rr[2][2], 0.0f};
+		ret.W = {0.0f, 0.0f, 0.0f, 1.0f};
+		return ret;
+	}
+
 	Float4 rsq = Float4::Rsqrt(s2);
 	rsq.SetW(0.0f);
 
@@ -67,6 +83,7 @@ Mat44f Mat44f::GetRotation() const
 	ret.X = X * rsq;
 	ret.Y = Y * rsq;
 	ret.Z = Z * rsq;
+	ret.W = {0.0f, 0.0f, 0.0f, 1.0f};
 	return ret;
 }
 
@@ -87,13 +104,31 @@ void Mat44f::GetSRT(Vec3f& s, Mat44f& r, Vec3f& t) const
 	Float4 y2 = Y * Y;
 	Float4 z2 = Z * Z;
 	Float4 s2 = x2 + y2 + z2;
-	Float4 rsq = Float4::Rsqrt(s2);
-	rsq.SetW(0.0f);
 
-	s = Float4(1.0f) / rsq;
-	r.X = X * rsq;
-	r.Y = Y * rsq;
-	r.Z = Z * rsq;
+	if ((Float4::MoveMask(Float4::Equal(s2, Float4::SetZero())) & 0x7) != 0)
+	{
+		const float rows[3][3] = {{X.GetX(), Y.GetX(), Z.GetX()}, {X.GetY(), Y.GetY(), Z.GetY()}, {X.GetZ(), Y.GetZ(), Z.GetZ()}};
+		float ss[3];
+		float rr[3][3];
+		GetSRTZeroAxisFallback(rows, ss, rr);
+
+		s = Vec3f(ss[0], ss[1], ss[2]);
+		r.X = {rr[0][0], rr[1][0], rr[2][0], 0.0f};
+		r.Y = {rr[0][1], rr[1][1], rr[2][1], 0.0f};
+		r.Z = {rr[0][2], rr[1][2], rr[2][2], 0.0f};
+	}
+	else
+	{
+		Float4 rsq = Float4::Rsqrt(s2);
+		rsq.SetW(0.0f);
+
+		s = Float4(1.0f) / rsq;
+		r.X = X * rsq;
+		r.Y = Y * rsq;
+		r.Z = Z * rsq;
+	}
+	r.W = {0.0f, 0.0f, 0.0f, 1.0f};
+
 	t = Vec3f(X.GetW(), Y.GetW(), Z.GetW());
 }
 
